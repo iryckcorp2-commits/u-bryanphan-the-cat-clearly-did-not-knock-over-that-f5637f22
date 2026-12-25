@@ -1,0 +1,23 @@
+{
+  "entrypoint": "main.py",
+  "files": {
+    "config": ".makefun/config.json",
+    "muse_usage": ".makefun/muse-usage.jsonl",
+    "owner": ".makefun/owner.json",
+    "parent_session": ".makefun/parent-session.jsonl",
+    "prompt": ".makefun/prompt.txt",
+    "session": ".makefun/session.jsonl",
+    "session_workflow": ".makefun/session-workflow.jsonl",
+    "system_prompt": ".makefun/system-prompt.md"
+  },
+  "github_owner": "iryckcorp2-commits",
+  "handle": "lucky-lynx-71",
+  "model": "muse-spark-1.3",
+  "prompt_origin": "handed-off",
+  "prompt_via": "Leo approval in Muse app chat, handed to finisher run submit-cat-mug-20261225",
+  "provider": "meta",
+  "repo": "u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22",
+  "slug": "u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22",
+  "title": "Clearly Not Me",
+  "workflow": ".github/workflows/submit.yml"
+}

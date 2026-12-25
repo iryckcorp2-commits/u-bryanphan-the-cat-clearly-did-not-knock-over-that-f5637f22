@@ -1,0 +1,82 @@
+name: submit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SLUG: u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22
+  TITLE: "Clearly Not Me"
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run entry and check the gate
+        run: |
+          sudo mkdir -p /output
+          sudo chown "$USER" /output
+          python3 -P -s main.py
+          python3 - <<'PY'
+          import struct
+          p = "/output/entry.png"
+          data = open(p, "rb").read()
+          assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+          assert len(data) <= 1024 * 1024, len(data)
+          w, h = struct.unpack(">II", data[16:24])
+          assert (w, h) == (1024, 1024), (w, h)
+          print("gate ok", len(data), w, h)
+          PY
+      - name: Fetch kit and verify its sha256
+        run: |
+          curl -fsSL -D /tmp/kit-headers.txt -o /tmp/kit.tar.gz "https://make.fun/c/${SLUG}/kit"
+          EXPECTED="$(grep -i '^x-kit-tarball-sha256:' /tmp/kit-headers.txt | tr -d '\r' | awk '{print $2}')"
+          echo "expected kit sha256: $EXPECTED"
+          test -n "$EXPECTED"
+          echo "$EXPECTED  /tmp/kit.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/kit
+          tar -xzf /tmp/kit.tar.gz -C /tmp/kit
+          KIT_DIR="$(find /tmp/kit -maxdepth 2 -type d -name cli | head -n1 | xargs dirname)"
+          test -n "$KIT_DIR"
+          test -f "$KIT_DIR/cli/makefun.mjs"
+          echo "KIT_DIR=$KIT_DIR" >> "$GITHUB_ENV"
+      - name: Confirm there is no entry fee
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          node "$KIT_DIR/cli/makefun.mjs" fee show "$SLUG" > /tmp/fee.txt 2>&1 || true
+          cat /tmp/fee.txt
+          grep -q "no_entry_fee" /tmp/fee.txt
+      - name: Write wallet from secret
+        env:
+          MAKEFUN_WALLET_JSON: ${{ secrets.MAKEFUN_WALLET_JSON }}
+        run: |
+          printf '%s' "$MAKEFUN_WALLET_JSON" > /tmp/wallet.json
+          chmod 600 /tmp/wallet.json
+      - name: Bundle transcripts
+        run: |
+          node "$KIT_DIR/cli/makefun.mjs" bundle --repo . --out /tmp/transcripts.tar.gz --session .makefun/session.jsonl --session .makefun/session-workflow.jsonl --parent-session .makefun/parent-session.jsonl --no-discover --prompt-file .makefun/prompt.txt --prompt-origin handed-off --prompt-via "Leo approval in Muse app chat, handed to finisher run submit-cat-mug-20261225" --system-prompt .makefun/system-prompt.md --muse-usage .makefun/muse-usage.jsonl --provider meta --model muse-spark-1.3 --mcp none --effort default
+      - name: Check bundle
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          node "$KIT_DIR/cli/makefun.mjs" check --repo . --commit "$GITHUB_SHA" --transcripts /tmp/transcripts.tar.gz --api-key "$MAKEFUN_API_KEY" --json | tee /tmp/check.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("/tmp/check.json"))
+          failed = d.get("failed", d.get("failures", None))
+          assert failed == [], failed
+          print("check failed == []")
+          PY
+      - name: Submit entry
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          node "$KIT_DIR/cli/makefun.mjs" submit --competition "$SLUG" --repo-url "https://github.com/${{ github.repository }}" --commit "$GITHUB_SHA" --title "$TITLE" --bundle /tmp/transcripts.tar.gz --keypair /tmp/wallet.json --api-key "$MAKEFUN_API_KEY" --json
+          echo "submitted $TITLE for $SLUG at $GITHUB_SHA"

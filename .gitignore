@@ -1,0 +1,6 @@
+kit/
+kit.tar.gz
+transcripts*.tar.gz
+check*.json
+fee*.txt
+__pycache__/
